@@ -25,6 +25,7 @@ local locales = {
 local aliases, serial, snapshots = {}, 0, {}
 local lastFilter, pending = nil, nil
 local issuingSearch = false
+local watchedLeader, lastActivity = nil, nil
 local frame = CreateFrame("Frame")
 local report, edit
 
@@ -235,11 +236,11 @@ local function overlapCount(first, second)
     return count
 end
 
---- Compare only settled searches in the same category, including repeat controls.
+--- Compare only settled searches in the same category and activity scope.
 local function compareSnapshots(request, leaders, parties)
-    local category = request.category
-    snapshots[category] = snapshots[category] or {}
-    local previous = snapshots[category]
+    local scope = request.category .. ":" .. (request.activity or "all")
+    snapshots[scope] = snapshots[scope] or {}
+    local previous = snapshots[scope]
     for locale, old in pairs(previous) do
         log("Leader overlap " .. locale .. "/" .. request.locale .. ": " .. overlapCount(old.leaders, leaders))
         log("Party overlap " .. locale .. "/" .. request.locale .. ": " .. overlapCount(old.parties, parties))
@@ -266,6 +267,9 @@ local function capture(label, request, phase)
 
     local leaders, parties = {}, {}
     local sampled, readable, named, partyCount = 0, 0, 0, 0
+    local selfCount, activityMatches = 0, 0
+    log("Activity requested=" .. (request and request.activity or "all")
+        .. "; observed=" .. (lastActivity or "unknown"))
 
     for _, id in ipairs(ids) do
         if sampled >= MAX_RESULTS then
@@ -278,6 +282,18 @@ local function capture(label, request, phase)
 
             if good and not secret(data) and type(data) == "table" then
                 readable = readable + 1
+                if not secret(data.hasSelf) and data.hasSelf == true then
+                    selfCount = selfCount + 1
+                end
+                if request and request.activity and not secret(data.activityIDs)
+                    and type(data.activityIDs) == "table" then
+                    for _, activity in ipairs(data.activityIDs) do
+                        if not secret(activity) and activity == request.activity then
+                            activityMatches = activityMatches + 1
+                            break
+                        end
+                    end
+                end
                 local leader = alias(data.leaderName)
                 local party = alias(data.partyGUID, "G")
                 if party then
@@ -320,8 +336,17 @@ local function capture(label, request, phase)
     log("Distinct leaders (" .. #sortedLeaders .. "): " .. table.concat(sortedLeaders, ","))
     log("Distinct parties (" .. #sortedParties .. "): " .. table.concat(sortedParties, ","))
 
+    log("Self listings=" .. selfCount .. "; requested activity matches=" .. activityMatches)
+    if watchedLeader then
+        log("Watched leader " .. watchedLeader .. ": " .. (leaders[watchedLeader] and "present" or "not observed"))
+    end
+    if not secret(total) and type(total) == "number" and (total >= MAX_RESULTS or total > sampled) then
+        log("Warning: result cap or incomplete sample; absence is not evidence")
+    end
+
     -- Exclude immediate and unverified snapshots from cross-language comparison.
-    if request and phase == "settled" and lastFilter == request.locale then
+    if request and phase == "settled" and lastFilter == request.locale
+        and lastActivity == (request.activity and tostring(request.activity) or "all") then
         compareSnapshots(request, leaders, parties)
     elseif request and phase == "settled" then
         log("Comparison skipped: requested filter not confirmed by the search hook")
@@ -418,9 +443,14 @@ end
 
 --- Start one explicit, user-requested search for a supported locale.
 -- Only one request may be pending. No background polling or automatic retry.
-local function scan(locale, category)
+local function scan(locale, category, activity)
     if not locales[locale] or not category or category < 1 or category ~= math.floor(category) then
-        say("Usage: /lfd search deDE <categoryID>")
+        say("Usage: /lfd search deDE <categoryID> [activityID]")
+        return
+    end
+
+    if activity and (activity < 1 or activity ~= math.floor(activity)) then
+        say("Invalid activity ID.")
         return
     end
 
@@ -440,10 +470,18 @@ local function scan(locale, category)
         return
     end
 
-    pending = { locale = locale, category = category }
+    pending = { locale = locale, category = category, activity = activity }
     lastFilter = "requested " .. locale
+    lastActivity = nil
     issuingSearch = true
-    local ok = call("Manual C_LFGList.Search", lfg.Search, category, 0, 0, { [locale] = true })
+    local ok
+    if activity then
+        -- The documented seventh argument narrows results to the selected activity.
+        ok = call("Manual C_LFGList.Search", lfg.Search, category, 0, 0, { [locale] = true },
+            false, nil, { activity })
+    else
+        ok = call("Manual C_LFGList.Search", lfg.Search, category, 0, 0, { [locale] = true })
+    end
     issuingSearch = false
 
     if not ok then
@@ -482,6 +520,25 @@ local function categories()
     show()
 end
 
+--- List native activity IDs without initiating a search.
+local function activities(category)
+    if not category or category < 1 then
+        say("Usage: /lfd activities <categoryID>")
+        return
+    end
+    local lfg = C_LFGList or {}
+    local ok, data = call("GetAvailableActivities", lfg.GetAvailableActivities, category)
+    if ok and not secret(data) and type(data) == "table" then
+        for _, id in ipairs(data) do
+            if not secret(id) and type(id) == "number" then
+                local yes, name = call("GetActivityFullName", lfg.GetActivityFullName, id)
+                log("Activity " .. id .. ": " .. (yes and plain(name) or "?"))
+            end
+        end
+    end
+    show()
+end
+
 --- Dispatch user commands; diagnostics never run implicitly on login.
 SLASH_LINGUAFLAGSDEBUG1 = "/lfd"
 SlashCmdList.LINGUAFLAGSDEBUG = function(message)
@@ -501,8 +558,17 @@ SlashCmdList.LINGUAFLAGSDEBUG = function(message)
         guild()
         say("Guild results captured.")
     elseif command == "search" then
-        local locale, category = args:match("^(%S+)%s+(%d+)$")
-        scan(locale, tonumber(category))
+        local locale, category, activity = args:match("^(%S+)%s+(%d+)%s+(%d+)$")
+        if not locale then
+            locale, category = args:match("^(%S+)%s+(%d+)$")
+        end
+        scan(locale, tonumber(category), tonumber(activity))
+    elseif command == "activities" then
+        activities(tonumber(args))
+    elseif command == "watch" then
+        -- Keep the exact name in the existing in-memory alias map, never in logs.
+        watchedLeader = args ~= "" and alias(args) or nil
+        say(watchedLeader and ("Watching " .. watchedLeader) or "Watch cleared.")
     elseif command == "categories" then
         categories()
     elseif command == "cancel" then
@@ -514,13 +580,15 @@ SlashCmdList.LINGUAFLAGSDEBUG = function(message)
         aliases = {}
         serial = 0
         snapshots = {}
+        watchedLeader = nil
         say("Local report cleared.")
     elseif command == "report" or command == "" then
         show()
     else
         say(
             "/lfd own | target | lfg [locale] | guild | categories | "
-                .. "search <locale> <categoryID> | report | clear | cancel"
+                .. "search <locale> <categoryID> [activityID] | activities <categoryID> | "
+                .. "watch <name> | report | clear | cancel"
         )
     end
 end
@@ -538,16 +606,26 @@ frame:SetScript("OnEvent", function(_, event, arg)
 
         -- Observe requested filters without replacing or intercepting the API.
         if C_LFGList and type(C_LFGList.Search) == "function" and hooksecurefunc then
-            pcall(hooksecurefunc, C_LFGList, "Search", function(_, _, _, filter)
+            pcall(hooksecurefunc, C_LFGList, "Search", function(_, _, _, filter, _, _, activityFilter)
                 if pending and not issuingSearch then
                     pending = nil
                     log("Pending capture cancelled: another search was observed")
                 end
                 lastFilter = filterText(filter)
+                if secret(activityFilter) then
+                    lastActivity = "restricted"
+                elseif type(activityFilter) == "table" and #activityFilter == 1
+                    and not secret(activityFilter[1]) and type(activityFilter[1]) == "number" then
+                    lastActivity = tostring(activityFilter[1])
+                elseif activityFilter == nil then
+                    lastActivity = "all"
+                else
+                    lastActivity = "other"
+                end
             end)
         end
 
-        say("0.1.1 loaded. /lfd help")
+        say("0.1.2 loaded. /lfd help")
     elseif event == "LFG_LIST_SEARCH_RESULTS_RECEIVED" and pending and not pending.received then
         local request = pending
         request.received = true

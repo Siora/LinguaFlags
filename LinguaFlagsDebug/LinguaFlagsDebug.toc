@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: LinguaFlags Debug
 ## Notes: Read-only language API diagnostics for WoW Forever
-## Version: 0.1.1
+## Version: 0.1.2
 ## SavedVariables: LinguaFlagsDebugDB
 Debug.lua

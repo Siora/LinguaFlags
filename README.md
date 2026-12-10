@@ -1,6 +1,6 @@
 # LinguaFlags — WoW Forever
 
-Independent language flag addon project. Version **0.1.1-debug** is a diagnostic prototype, not the final flag overlay.
+Independent language flag addon project. Version **0.1.2-debug** is a diagnostic prototype, not the final flag overlay.
 
 ## Installation (Windows)
 
@@ -36,3 +36,19 @@ Version 0.1.1 captures both initial and settled results (one local cache read fi
 ## Development
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for coding standards, formatting and tests.
+
+
+### Controlled activity search (0.1.2)
+
+Use `/lfd activities 2` to find a dungeon activity ID. Search the same
+activity with `/lfd search deDE 2 <activityID>`, then English, French
+and German again. Wait for Search captured each time. Use an activity
+with fewer than 200 results to avoid the server result cap.
+
+Optionally ask a friend with a known client language to list that activity.
+Enter their exact full listing name using `/lfd watch <name>`.
+The report only records their session alias and whether it was observed.
+Run `/lfd watch` to clear it. The report also records own listings
+(hasSelf) where available. A missing listing in a capped or incomplete
+sample is not evidence of a language. Do not assign flags from these tests
+until the relationship to the client rather than social language is verified.

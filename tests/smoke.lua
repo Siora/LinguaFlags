@@ -63,8 +63,9 @@ C_LFGList = {
     GetAvailableLanguageSearchFilter = function()
         return { deDE = true, enUS = true }
     end,
-    Search = function(_, _, _, filter)
+    Search = function(_, _, _, filter, _, _, activityFilter)
         hooks.filter = filter
+        hooks.activityFilter = activityFilter
         namesReady = false
         searches = searches + 1
     end,
@@ -76,6 +77,8 @@ C_LFGList = {
             leaderName = namesReady and (id == 1 and "Secret Name" or "Other Name") or nil,
             partyGUID = "Party-123-" .. id,
             numMembers = 1,
+            activityIDs = { 42 },
+            hasSelf = id == 1,
             locale = "deDE",
             comment = "Private message",
         }
@@ -153,6 +156,19 @@ timers[5]()
 output = table.concat(LinguaFlagsDebugDB.lines, "\n")
 assert(output:find("Pending capture cancelled", 1, true))
 assert(not output:find("phase=settled; category=1; total=2; observed filter=frFR", 1, true))
+
+-- Focused activity searches must not be compared with broad category searches.
+command("watch Secret Name")
+command("search deDE 1 42")
+assert(hooks.activityFilter[1] == 42)
+events.OnEvent(nil, "LFG_LIST_SEARCH_RESULTS_RECEIVED")
+namesReady = true
+timers[5]()
+output = table.concat(LinguaFlagsDebugDB.lines, "\n")
+assert(output:find("Activity requested=42; observed=42", 1, true))
+assert(output:find("Self listings=1; requested activity matches=2", 1, true))
+assert(output:match("Watched leader P%d+: present"))
+assert(not output:find("Secret Name", 1, true))
 
 command("clear")
 assert(#LinguaFlagsDebugDB.lines == 0)
