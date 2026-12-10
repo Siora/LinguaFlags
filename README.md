@@ -1,2 +1,32 @@
-# LinguaFlags
-Language flags and client language detection for WoW Forever.
+# LinguaFlags — WoW Forever
+
+Independent language flag addon project. Version **0.1.0-debug** is a diagnostic prototype, not the final flag overlay.
+
+## Installation (Windows)
+
+1. Download the repository ZIP and extract it.
+2. Copy only the `LinguaFlagsDebug` directory into `World of Warcraft\_forever_\Interface\AddOns\`.
+3. Completely restart the game, enable LinguaFlags Debug at character selection.
+4. Type `/lfd help` in chat. No dependencies.
+
+## Test sequence / Testablauf
+
+1. `/lfd own` prints the own text locale and available locale-related API metadata into a local report.
+2. Select another player and run `/lfd target`. This lists accessible identity return types and checks for potential direct locale APIs, without guessing undocumented signatures.
+3. Open Group Finder and perform a normal search. `/lfd lfg` captures field names and pseudonymous leader IDs.
+4. `/lfd categories` shows native category IDs. Optionally try `/lfd search deDE <categoryID>`, wait for results, then repeat with `enUS`, `frFR`. This is an explicit user-initiated search only; it may be rejected by the client. No automated polling, protected-action workaround or search retries. It may change currently displayed search results. Do not manually refresh while a test is pending; `/lfd cancel` cancels the capture (not the server request).
+5. Better controlled test: ask a second player to list the same activity, with known client locale and preferred online language set differently. Search each language separately, repeat once, and compare matches. Only the leader is attributable, never infer all members' client languages. A missing result or overlap alone does not prove a locale; result limits and listing churn matter.
+6. Open Guild Finder, load results, run `/lfd guild` for recruitment locale fields. These describe the guild, not its members.
+7. `/lfd report` opens the report. Click Select all and Ctrl+C to copy to chat with the developer. `/lfd clear` clears local diagnostics. `/reload` saves the local report; player aliases reset each session.
+
+The prototype does not store chat messages, player names or GUIDs in the report. Session-local aliases (P1, P2...) permit comparing searches. It does not send addon messages, change account language or contact external servers. Searches use the normal game API only on explicit command. A language filter match is evidence of the listing's search visibility, not yet proof of the client's language. No flags are assigned until validated.
+
+## API references
+- https://wowaddons.gg/forever-api/C_LFGList
+- https://wowaddons.gg/forever-api/C_ClubFinder
+- https://wowaddons.gg/forever-api/Locale
+- https://braden1996.github.io/wow-forever-luau-types/api/namespaces/C_LFGList/
+
+## Roadmap
+- 0.1: validate client-language sources in live Forever.
+- Next: local data model, flag graphics and independent tooltip/chat/group/guild display options, based on validated sources.
