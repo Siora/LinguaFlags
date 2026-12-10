@@ -3,7 +3,8 @@
 -- No character names, GUIDs or chat messages are written to the report.
 
 local ADDON = ...
-local MAX_LINES, MAX_RESULTS = 500, 100
+local MAX_LINES, MAX_RESULTS = 500, 200
+local SETTLE_SECONDS, SEARCH_TIMEOUT = 5, 15
 
 local locales = {
     deDE = true,
@@ -23,6 +24,7 @@ local locales = {
 -- across client restarts, and search snapshots are only comparable in-session.
 local aliases, serial, snapshots = {}, 0, {}
 local lastFilter, pending = nil, nil
+local issuingSearch = false
 local frame = CreateFrame("Frame")
 local report, edit
 
@@ -49,17 +51,19 @@ local function plain(value)
 end
 
 --- Assign a session-local pseudonym to an accessible character identifier.
-local function alias(value)
+local function alias(value, prefix)
     if secret(value) or type(value) ~= "string" or value == "" then
         return nil
     end
 
-    if not aliases[value] then
+    prefix = prefix or "P"
+    local key = prefix .. ":" .. value
+    if not aliases[key] then
         serial = serial + 1
-        aliases[value] = "P" .. serial
+        aliases[key] = prefix .. serial
     end
 
-    return aliases[value]
+    return aliases[key]
 end
 
 --- Append a line to the bounded SavedVariables report.
@@ -187,7 +191,7 @@ local function unit(unitToken)
     end
 
     local id = alias(guid)
-    log("Unit " .. unitToken .. " " .. id)
+    log("Unit " .. unitToken .. " " .. (id or "<unavailable>"))
 
     local good, a, b, c, d, e, f, h, i = call("GetPlayerInfoByGUID", GetPlayerInfoByGUID, guid)
     if good then
@@ -210,9 +214,43 @@ local function unit(unitToken)
     end
 end
 
---- Read the current LFG result set and compare pseudonymous leader identities.
+--- Summarize a set of pseudonymous identifiers, without persisting raw IDs.
+local function sortedAliases(set)
+    local sorted = {}
+    for key in pairs(set) do
+        sorted[#sorted + 1] = key
+    end
+    table.sort(sorted)
+    return sorted
+end
+
+--- Count identifiers appearing in both sampled result sets.
+local function overlapCount(first, second)
+    local count = 0
+    for key in pairs(first) do
+        if second[key] then
+            count = count + 1
+        end
+    end
+    return count
+end
+
+--- Compare only settled searches in the same category, including repeat controls.
+local function compareSnapshots(request, leaders, parties)
+    local category = request.category
+    snapshots[category] = snapshots[category] or {}
+    local previous = snapshots[category]
+    for locale, old in pairs(previous) do
+        log("Leader overlap " .. locale .. "/" .. request.locale .. ": " .. overlapCount(old.leaders, leaders))
+        log("Party overlap " .. locale .. "/" .. request.locale .. ": " .. overlapCount(old.parties, parties))
+    end
+    previous[request.locale] = { leaders = leaders, parties = parties }
+end
+
+--- Read the current LFG cache; no server request is made by this function.
+-- Party GUIDs are listing-level candidates, not verified stable character IDs.
 -- A filter match demonstrates search visibility, not proof of client language.
-local function capture(label)
+local function capture(label, request, phase)
     local lfg = C_LFGList or {}
     local ok, total, ids = call("GetSearchResults", lfg.GetSearchResults)
     if not ok or secret(ids) or type(ids) ~= "table" then
@@ -221,44 +259,51 @@ local function capture(label)
     end
 
     log(
-        "LFG snapshot " .. label .. "; total=" .. plain(total)
-            .. "; observed filter=" .. (lastFilter or "unknown")
+        "LFG snapshot " .. label .. "; phase=" .. (phase or "manual")
+            .. "; category=" .. (request and request.category or "?")
+            .. "; total=" .. plain(total) .. "; observed filter=" .. (lastFilter or "unknown")
     )
 
-    local set, count = {}, 0
+    local leaders, parties = {}, {}
+    local sampled, readable, named, partyCount = 0, 0, 0, 0
 
     for _, id in ipairs(ids) do
-        if count >= MAX_RESULTS then
+        if sampled >= MAX_RESULTS then
             break
         end
 
         if not secret(id) and type(id) == "number" then
-            count = count + 1
+            sampled = sampled + 1
             local good, data = call("GetSearchResultInfo", lfg.GetSearchResultInfo, id)
 
             if good and not secret(data) and type(data) == "table" then
+                readable = readable + 1
                 local leader = alias(data.leaderName)
-                if leader then
-                    set[leader] = true
+                local party = alias(data.partyGUID, "G")
+                if party then
+                    parties[party] = true
+                    partyCount = partyCount + 1
                 end
 
-                -- Inspect only the first result's schema to keep reports bounded.
-                if count == 1 then
+                -- Inspect only the first readable result's schema to keep reports bounded.
+                if readable == 1 then
                     fields("Result fields", data)
                 end
 
                 local yes, player = call("GetSearchResultLeaderInfo", lfg.GetSearchResultLeaderInfo, id)
                 if yes and not secret(player) and type(player) == "table" then
                     leader = leader or alias(player.name)
-                    if leader then
-                        set[leader] = true
-                    end
-                    if count == 1 then
+                    if readable == 1 then
                         fields("Leader fields", player)
                     end
                 end
 
-                if count == 1 and not secret(data.numMembers)
+                if leader then
+                    leaders[leader] = true
+                    named = named + 1
+                end
+
+                if readable == 1 and not secret(data.numMembers)
                     and type(data.numMembers) == "number" and data.numMembers > 0 then
                     local yes2, member = call("GetSearchResultPlayerInfo", lfg.GetSearchResultPlayerInfo, id, 1)
                     if yes2 then
@@ -269,26 +314,17 @@ local function capture(label)
         end
     end
 
-    local sorted = {}
-    for key in pairs(set) do
-        sorted[#sorted + 1] = key
-    end
-    table.sort(sorted)
-    log("Accessible leaders (" .. count .. " sampled results): " .. table.concat(sorted, ","))
+    local sortedLeaders, sortedParties = sortedAliases(leaders), sortedAliases(parties)
+    log("Coverage: sampled=" .. sampled .. "; readable=" .. readable .. "; named=" .. named
+        .. "; partyGUID=" .. partyCount)
+    log("Distinct leaders (" .. #sortedLeaders .. "): " .. table.concat(sortedLeaders, ","))
+    log("Distinct parties (" .. #sortedParties .. "): " .. table.concat(sortedParties, ","))
 
-    if locales[label] then
-        for key, old in pairs(snapshots) do
-            if key ~= label then
-                local overlap = 0
-                for player in pairs(set) do
-                    if old[player] then
-                        overlap = overlap + 1
-                    end
-                end
-                log("Overlap " .. key .. "/" .. label .. ": " .. overlap)
-            end
-        end
-        snapshots[label] = set
+    -- Exclude immediate and unverified snapshots from cross-language comparison.
+    if request and phase == "settled" and lastFilter == request.locale then
+        compareSnapshots(request, leaders, parties)
+    elseif request and phase == "settled" then
+        log("Comparison skipped: requested filter not confirmed by the search hook")
     end
 end
 
@@ -404,9 +440,11 @@ local function scan(locale, category)
         return
     end
 
-    pending = { locale = locale }
+    pending = { locale = locale, category = category }
     lastFilter = "requested " .. locale
+    issuingSearch = true
     local ok = call("Manual C_LFGList.Search", lfg.Search, category, 0, 0, { [locale] = true })
+    issuingSearch = false
 
     if not ok then
         pending = nil
@@ -417,8 +455,8 @@ local function scan(locale, category)
     -- The token prevents an old timer from cancelling a later search.
     local token = pending
     if C_Timer and C_Timer.After then
-        C_Timer.After(15, function()
-            if pending == token then
+        C_Timer.After(SEARCH_TIMEOUT, function()
+            if pending == token and not token.received then
                 pending = nil
                 log("Search timeout")
                 say("Search timed out.")
@@ -471,6 +509,7 @@ SlashCmdList.LINGUAFLAGSDEBUG = function(message)
         pending = nil
         say("Pending capture cancelled.")
     elseif command == "clear" then
+        pending = nil
         LinguaFlagsDebugDB.lines = {}
         aliases = {}
         serial = 0
@@ -500,16 +539,37 @@ frame:SetScript("OnEvent", function(_, event, arg)
         -- Observe requested filters without replacing or intercepting the API.
         if C_LFGList and type(C_LFGList.Search) == "function" and hooksecurefunc then
             pcall(hooksecurefunc, C_LFGList, "Search", function(_, _, _, filter)
+                if pending and not issuingSearch then
+                    pending = nil
+                    log("Pending capture cancelled: another search was observed")
+                end
                 lastFilter = filterText(filter)
             end)
         end
 
-        say("0.1.0 loaded. /lfd help")
-    elseif event == "LFG_LIST_SEARCH_RESULTS_RECEIVED" and pending then
-        local locale = pending.locale
-        pending = nil
-        capture(locale)
-        say("Search captured: " .. locale)
+        say("0.1.1 loaded. /lfd help")
+    elseif event == "LFG_LIST_SEARCH_RESULTS_RECEIVED" and pending and not pending.received then
+        local request = pending
+        request.received = true
+        capture(request.locale, request, "initial")
+
+        -- Give the client time to populate leader names in the local cache.
+        -- This schedules one local read only, never another search.
+        local function finish()
+            if pending ~= request then
+                return
+            end
+            pending = nil
+            capture(request.locale, request, "settled")
+            say("Search captured: " .. request.locale)
+        end
+
+        if C_Timer and C_Timer.After then
+            say("Results received; waiting for names. Do not refresh.")
+            C_Timer.After(SETTLE_SECONDS, finish)
+        else
+            finish()
+        end
     elseif event == "LFG_LIST_SEARCH_FAILED" and pending then
         pending = nil
         log("Search failed")
