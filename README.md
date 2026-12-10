@@ -30,3 +30,7 @@ The prototype does not store chat messages, player names or GUIDs in the report.
 ## Roadmap
 - 0.1: validate client-language sources in live Forever.
 - Next: local data model, flag graphics and independent tooltip/chat/group/guild display options, based on validated sources.
+
+## Development
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for coding standards, formatting and tests.
