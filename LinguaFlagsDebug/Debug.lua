@@ -144,6 +144,52 @@ end
 
 -- Diagnostic probes ----------------------------------------------------------
 
+--- Read parallel preferred-locale ID and localized-name arrays.
+-- Preferred-play IDs are a separate namespace from client locale IDs.
+local function preferredLocales()
+    local api = C_AccountServices or {}
+    local ok, ids, names = call("GetPreferredLocales", api.GetPreferredLocales)
+    local map = {}
+    if not ok or secret(ids) or secret(names) or type(ids) ~= "table" or type(names) ~= "table" then
+        log("Preferred locale mapping unavailable")
+        return map
+    end
+
+    for index, id in ipairs(ids) do
+        local name = names[index]
+        if not secret(id) and type(id) == "number" and not secret(name) and type(name) == "string" then
+            map[id] = name
+        end
+    end
+    return map
+end
+
+--- Record the client locale IDs independently of preferred-play settings.
+local function clientLocales()
+    local ok, entries = call("GetAvailableLocaleInfo", GetAvailableLocaleInfo)
+    if not ok or secret(entries) or type(entries) ~= "table" then
+        return
+    end
+    for _, entry in ipairs(entries) do
+        if not secret(entry) and type(entry) == "table" then
+            log("Client locale ID " .. plain(entry.localeId) .. ": " .. plain(entry.localeName))
+        end
+    end
+end
+
+--- Decode the current account or own-guild preferred locale when loaded.
+-- Never interpret the numeric ID as a client locale or an individual member's language.
+local function preferredSettings(label, api, map)
+    local ok, loaded, localeID, localityID = call(label, api.GetPreferredPlaySettings)
+    if not ok or secret(loaded) or loaded ~= true then
+        log(label .. ": not loaded")
+        return
+    end
+    local name = not secret(localeID) and type(localeID) == "number" and map[localeID] or nil
+    log(label .. ": ID=" .. plain(localeID) .. "; language=" .. (name or "unknown")
+        .. "; localityID=" .. plain(localityID))
+end
+
 --- Inspect the local client's language, build and available language filters.
 local function own()
     local ok, locale = call("GetLocale", GetLocale)
@@ -154,18 +200,17 @@ local function own()
     local _, version, build, _, toc = call("GetBuildInfo", GetBuildInfo)
     log("Build: " .. plain(version) .. " / " .. plain(build) .. " / " .. plain(toc))
 
-    local api = C_AccountServices or {}
-    local good, a, b, c, d = call("GetPreferredPlaySettings", api.GetPreferredPlaySettings)
-    if good then
-        -- This return position is a locale candidate, not a verified schema.
-        log("Own play settings (only locale candidate, return #2): " .. plain(b))
-        log("Other return types: " .. type(a) .. "," .. type(c) .. "," .. type(d))
+    clientLocales()
+    local map = preferredLocales()
+    local ids = {}
+    for id in pairs(map) do
+        ids[#ids + 1] = id
     end
-
-    local good2, data = call("GetPreferredLocales", api.GetPreferredLocales)
-    if good2 then
-        fields("Preferred locale structure", data)
+    table.sort(ids)
+    for _, id in ipairs(ids) do
+        log("Preferred locale ID " .. id .. ": " .. map[id])
     end
+    preferredSettings("Own preferred online language", C_AccountServices or {}, map)
 
     local lfg = C_LFGList or {}
     local filterFunctions = {
@@ -355,6 +400,7 @@ end
 
 --- Read current recruitment locales; never apply them to individual members.
 local function guild()
+    preferredSettings("Own guild preferred online language", C_GuildInfo or {}, preferredLocales())
     local ok, list = call("ReturnMatchingGuildList", C_ClubFinder and C_ClubFinder.ReturnMatchingGuildList)
     if not ok or secret(list) or type(list) ~= "table" then
         return
@@ -625,7 +671,7 @@ frame:SetScript("OnEvent", function(_, event, arg)
             end)
         end
 
-        say("0.1.2 loaded. /lfd help")
+        say("0.1.3 loaded. /lfd help")
     elseif event == "LFG_LIST_SEARCH_RESULTS_RECEIVED" and pending and not pending.received then
         local request = pending
         request.received = true
