@@ -64,6 +64,30 @@ cmd("chat on")
 local _, cleared = chat("CHAT_MSG_GUILD", "Player-1-789", "", 0)
 assert(cleared == nil)
 for key in pairs(LinguaFlagsDB) do
-    assert(key == "chat" or key == "tooltip")
+    assert(key == "chat" or key == "tooltip" or key == "text")
 end
+local germanGUID = "Player-1-999"
+local _, german = chat("CHAT_MSG_CHANNEL", germanGUID, "General - Orgrimmar", 1, "Suche Schneider mit 300 Skill")
+assert(german:find("de.tga", 1, true))
+tooltipCallback(GameTooltip, { guid = germanGUID })
+assert(GameTooltip.last:find("Text-Hinweis", 1, true))
+GameTooltip.GetUnit = function()
+    return "Name", "mouseover"
+end
+function UnitGUID()
+    return germanGUID
+end
+GameTooltip.last = nil
+tooltipCallback(GameTooltip, {})
+assert(GameTooltip.last:find("de.tga", 1, true))
+GameTooltip.last = nil
+tooltipCallback(GameTooltip, { guid = "SECRET" })
+assert(GameTooltip.last == nil)
+local _, short = chat("CHAT_MSG_CHANNEL", "Player-1-101", "General", 1, "LF")
+assert(short == nil)
+local _, link = chat("CHAT_MSG_CHANNEL", "Player-1-102", "General", 1, "|Hitem:1|h[Suche Schneider]|h")
+assert(link == nil)
+cmd("text off")
+local _, noText = chat("CHAT_MSG_CHANNEL", "Player-1-103", "General", 1, "Suche Schneider mit 300 Skill")
+assert(noText == nil)
 print("PASS: channel smoke")
