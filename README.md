@@ -1,6 +1,6 @@
 # LinguaFlags — WoW Forever
 
-Independent language flag addon project. Version **0.1.2-debug** is a diagnostic prototype, not the final flag overlay.
+Independent language flag addon project. Version **0.1.3-debug** is a diagnostic prototype, not the final flag overlay.
 
 ## Installation (Windows)
 
@@ -52,3 +52,18 @@ Run `/lfd watch` to clear it. The report also records own listings
 (hasSelf) where available. A missing listing in a capped or incomplete
 sample is not evidence of a language. Do not assign flags from these tests
 until the relationship to the client rather than social language is verified.
+
+
+### Client and preferred online language (0.1.3)
+
+`/lfd own` reports client locale IDs and decodes the account's preferred
+online language using the two arrays returned by GetPreferredLocales.
+`/lfd guild` reads the own guild's preferred online language separately
+from recruitment listings, which are unavailable in the tested client.
+These values are not individual character client languages. Missing
+mappings remain unknown. No settings are changed or requested automatically.
+
+Live EU mapping observed: preferred IDs 4 (French), 5 (German), 7
+(European Spanish), 9 (English), 13 (Russian), 16 (European Portuguese).
+Client locale IDs differ; the code reads the live arrays and does not
+hardcode this table.

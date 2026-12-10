@@ -54,9 +54,22 @@ function InCombatLockdown()
 end
 
 SlashCmdList = {}
+function GetAvailableLocaleInfo()
+    return { { localeName = "deDE", localeId = 3 } }
+end
+
 C_AccountServices = {
     GetPreferredPlaySettings = function()
-        return 1, 4
+        return true, 5, 3
+    end,
+    GetPreferredLocales = function()
+        return { 4, 5, 7, 9, 13, 16 },
+            { "French", "German", "European Spanish", "English", "Russian", "European Portuguese" }
+    end,
+}
+C_GuildInfo = {
+    GetPreferredPlaySettings = function()
+        return true, 5, 3, 0, 0, 1
     end,
 }
 C_LFGList = {
@@ -125,6 +138,10 @@ command("guild")
 local output = table.concat(LinguaFlagsDebugDB.lines, "\n")
 for _, expected in ipairs({
     "Own client: deDE",
+    "Client locale ID 3: deDE",
+    "Preferred locale ID 5: German",
+    "Own preferred online language: ID=5; language=German",
+    "Own guild preferred online language: ID=5; language=German",
     "locale=deDE",
     "Leader overlap deDE/enUS: 2",
     "Party overlap deDE/enUS: 2",
