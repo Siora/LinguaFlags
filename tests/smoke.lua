@@ -1,5 +1,14 @@
 -- Standalone smoke test using mocked WoW APIs; run from the repository root.
 local events, hooks = {}, {}
+local timers = {}
+local namesReady = false
+local searches = 0
+
+C_Timer = {
+    After = function(seconds, callback)
+        timers[seconds] = callback
+    end,
+}
 
 -- Minimal frame stub for event registration, not a full UI emulator.
 function CreateFrame()
@@ -56,20 +65,23 @@ C_LFGList = {
     end,
     Search = function(_, _, _, filter)
         hooks.filter = filter
+        namesReady = false
+        searches = searches + 1
     end,
     GetSearchResults = function()
         return 2, { 1, 2 }
     end,
     GetSearchResultInfo = function(id)
         return {
-            leaderName = id == 1 and "Secret Name" or "Other Name",
+            leaderName = namesReady and (id == 1 and "Secret Name" or "Other Name") or nil,
+            partyGUID = "Party-123-" .. id,
             numMembers = 1,
             locale = "deDE",
             comment = "Private message",
         }
     end,
     GetSearchResultLeaderInfo = function()
-        return { name = "Secret Name", level = 60 }
+        return { name = namesReady and "Secret Name" or nil, level = 60 }
     end,
     GetSearchResultPlayerInfo = function()
         return { name = "Other Name", className = "Warrior" }
@@ -91,16 +103,31 @@ command("target")
 command("search deDE 1")
 assert(hooks.filter.deDE)
 events.OnEvent(nil, "LFG_LIST_SEARCH_RESULTS_RECEIVED")
+command("search enUS 1") -- Rejected until the settled capture finishes.
+assert(searches == 1)
+namesReady = true
+timers[5]()
 command("search enUS 1")
 assert(hooks.filter.enUS)
 events.OnEvent(nil, "LFG_LIST_SEARCH_RESULTS_RECEIVED")
+namesReady = true
+timers[5]()
+command("search deDE 1")
+events.OnEvent(nil, "LFG_LIST_SEARCH_RESULTS_RECEIVED")
+namesReady = true
+timers[5]()
+assert(searches == 3)
 command("guild")
 
 local output = table.concat(LinguaFlagsDebugDB.lines, "\n")
 for _, expected in ipairs({
     "Own client: deDE",
     "locale=deDE",
-    "Overlap deDE/enUS: 2",
+    "Leader overlap deDE/enUS: 2",
+    "Party overlap deDE/enUS: 2",
+    "Leader overlap deDE/deDE: 2",
+    "named=0; partyGUID=2",
+    "named=2; partyGUID=2",
     "recruitmentLocale=3",
 }) do
     assert(output:find(expected, 1, true), "Missing: " .. expected)
@@ -111,11 +138,21 @@ for _, privateValue in ipairs({
     "Secret Name",
     "Other Name",
     "Player-123-456",
+    "Party-123-",
     "Private message",
     "Private Guild",
 }) do
     assert(not output:find(privateValue, 1, true), "Unexpected raw data: " .. privateValue)
 end
+
+-- A manual refresh during the settling period invalidates the sample.
+command("search frFR 1")
+events.OnEvent(nil, "LFG_LIST_SEARCH_RESULTS_RECEIVED")
+C_LFGList.Search(1, 0, 0, { deDE = true })
+timers[5]()
+output = table.concat(LinguaFlagsDebugDB.lines, "\n")
+assert(output:find("Pending capture cancelled", 1, true))
+assert(not output:find("phase=settled; category=1; total=2; observed filter=frFR", 1, true))
 
 command("clear")
 assert(#LinguaFlagsDebugDB.lines == 0)
