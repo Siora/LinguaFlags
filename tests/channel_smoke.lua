@@ -1,0 +1,69 @@
+-- Verify channel evidence and UI callbacks with a minimal client stand-in.
+local events, filters = {}, {}
+local tooltipCallback
+SlashCmdList = {}
+ChatFrameUtil = {
+    AddMessageEventFilter = function(event, callback)
+        filters[event] = callback
+    end,
+}
+Enum = { TooltipDataType = { Unit = 2 } }
+TooltipDataProcessor = {
+    AddTooltipPostCall = function(_, callback)
+        tooltipCallback = callback
+    end,
+}
+GameTooltip = {
+    AddLine = function(self, value)
+        self.last = value
+    end,
+}
+function CreateFrame()
+    return {
+        RegisterEvent = function() end,
+        SetScript = function(_, key, fn)
+            events[key] = fn
+        end,
+    }
+end
+function GetLocale()
+    return "deDE"
+end
+function issecretvalue(value)
+    return value == "SECRET"
+end
+assert(loadfile("LinguaFlags/Core.lua"))("LinguaFlags")
+events.OnEvent(nil, "ADDON_LOADED", "LinguaFlags")
+local function chat(event, guid, channel, zone, message)
+    return filters[event](nil, event, message or "hello", "Name", "Orcish", channel,
+        "", "", zone, 4, "Trade", 1, 10, guid, 99, false)
+end
+local guid = "Player-1-123"
+local discard, result = chat("CHAT_MSG_CHANNEL", guid, "4. Handel - Englisch 31", 2)
+assert(discard == false and result:find("en.tga", 1, true))
+tooltipCallback(GameTooltip, { guid = guid })
+assert(GameTooltip.last:find("Chatkanal-Sprache", 1, true))
+local _, known = chat("CHAT_MSG_GUILD", guid, "", 0)
+assert(known:find("en.tga", 1, true))
+local _, unknown = chat("CHAT_MSG_CHANNEL", "Player-1-456", "Trade - English 31", 0)
+assert(unknown == nil)
+local _, restricted = chat("CHAT_MSG_CHANNEL", "SECRET", "Trade - English 31", 2)
+assert(restricted == nil)
+local _, conflict = chat("CHAT_MSG_CHANNEL", guid, "Trade - German 12", 2)
+assert(conflict == nil)
+GameTooltip.last = nil
+tooltipCallback(GameTooltip, { guid = guid })
+assert(GameTooltip.last == nil)
+local cmd = SlashCmdList.LINGUAFLAGS
+cmd("chat off")
+assert(LinguaFlagsDB.chat == false)
+local _, disabled = chat("CHAT_MSG_CHANNEL", "Player-1-789", "Trade - French 2", 2)
+assert(disabled == nil)
+cmd("clear")
+cmd("chat on")
+local _, cleared = chat("CHAT_MSG_GUILD", "Player-1-789", "", 0)
+assert(cleared == nil)
+for key in pairs(LinguaFlagsDB) do
+    assert(key == "chat" or key == "tooltip")
+end
+print("PASS: channel smoke")

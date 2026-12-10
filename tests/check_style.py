@@ -7,6 +7,7 @@ def main() -> None:
     """Validate encoding, LF, indentation, line length and trailing whitespace."""
     root = Path(__file__).resolve().parents[1]
     files = sorted((root / "LinguaFlagsDebug").glob("*.lua"))
+    files += sorted((root / "LinguaFlags").glob("*.lua"))
     files += sorted((root / "tests").glob("*.lua"))
     files += sorted((root / "tests").glob("*.py"))
     errors = []
