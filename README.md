@@ -99,3 +99,34 @@ and no chat or network requests are sent. Chat and tooltip display are
 independently controlled with /lf chat on|off and /lf tooltip on|off.
 /lf clear clears the session cache. Unknown players have no flag.
 Group finder and guild display are not yet implemented.
+
+
+### 0.2.1 alpha
+
+Chat text can now provide a separate, optional language hint in all supported
+chat events, including General. At least two different language-specific words
+and a clear lead over the other languages are required. Item links, textures
+and shared keywords are excluded. A flag is evidence of message language,
+never proof of client language or nationality. Unclear messages are ignored.
+Contradictory observations do not yield a player hint; a clearly classified
+current message can still display its own language. No message text is stored.
+Use /lf text off to disable this source and /lf text on to enable it.
+The tooltip checks its own displayed unit when its GUID is missing, without
+attempting to access restricted GUIDs. Select a player and use /lf target
+to see whether the session cache actually contains a hint for that target.
+
+Native Trade channel evidence is **disabled by default**: the live test
+showed the English channel label even when using a German text client.
+A channel label alone does not identify its participants' languages.
+Use /lf channel on only if you intentionally want channel-context hints;
+/lf channel off ignores channel evidence. Text detection remains enabled.
+
+
+All native player-written chats share the same detection: public/custom
+channels, say, yell, custom emotes, guild, officer, communities, party,
+raid, raid warning, instance group and incoming whisper. Hidden chat tabs
+can still supply accessible observations via native chat events.
+Outgoing whispers, Battle.net whispers and guild Discord messages may
+display text hints but never assign language to the recipient or external
+account. System, NPC, predefined emote and generated messages are excluded.
+Restricted messages remain unchanged.
