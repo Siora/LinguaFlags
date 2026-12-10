@@ -1,6 +1,6 @@
 # LinguaFlags — WoW Forever
 
-Independent language flag addon project. Version **0.1.3-debug** is a diagnostic prototype, not the final flag overlay.
+Independent language flag addon project. Version **0.1.4-debug** is a diagnostic prototype, not the final flag overlay.
 
 ## Installation (Windows)
 
@@ -67,3 +67,18 @@ Live EU mapping observed: preferred IDs 4 (French), 5 (German), 7
 (European Spanish), 9 (English), 13 (Russian), 16 (European Portuguese).
 Client locale IDs differ; the code reads the live arrays and does not
 hardcode this table.
+
+
+### Cached social records (0.1.4)
+
+Run a normal Who search using the game interface, open the friend list and
+guild roster, then use /lfd social. It samples up to three cached Who and
+friend records by field name, and one guild roster record by return type.
+Optionally use /lfd social 1 after opening a channel roster to sample the
+first entry of channel index 1. Channel indexes are not chat shortcut IDs.
+No refresh requests, messages, names, notes or GUIDs are logged.
+
+Live tests on build 71346 found that GetPreferredPlaySettings returned the
+same own-account values with no arguments, a target unit token, target GUID
+or character name. No foreign locale parameter has been validated.
+The diagnostic addon does not assign language flags from these results.

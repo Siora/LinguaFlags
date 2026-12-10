@@ -585,6 +585,65 @@ local function activities(category)
     show()
 end
 
+--- Inspect only cached social information; no roster requests are issued.
+-- Positional results are represented by types, never by names, notes or GUIDs.
+local function returnTypes(label, fn, ...)
+    if type(fn) ~= "function" then
+        log(label .. ": unavailable")
+        return
+    end
+
+    local function captureReturns(ok, ...)
+        if not ok then
+            log(label .. ": call rejected/error")
+            return
+        end
+        local types = {}
+        for index = 1, select("#", ...) do
+            local value = select(index, ...)
+            types[index] = secret(value) and "restricted" or type(value)
+        end
+        log(label .. ": return types " .. table.concat(types, ","))
+    end
+    captureReturns(pcall(fn, ...))
+end
+
+--- Read a bounded sample of cached table records and report their fields.
+local function socialRecords(label, countFunction, recordFunction)
+    local ok, count = call(label .. " count", countFunction)
+    if not ok or secret(count) or type(count) ~= "number" or count < 0 then
+        return
+    end
+    log(label .. " entries: " .. count)
+    for index = 1, math.min(count, 3) do
+        local available, data = call(label .. " record", recordFunction, index)
+        if available then
+            fields(label .. " sample " .. index, data)
+        end
+    end
+end
+
+--- Probe who and friend caches plus guild and selected channel record shapes.
+local function social(channel)
+    local friends = C_FriendList or {}
+    socialRecords("Who", friends.GetNumWhoResults, friends.GetWhoInfo)
+    socialRecords("Friend", friends.GetNumFriends, friends.GetFriendInfoByIndex)
+
+    local ok, count = call("GetNumGuildMembers", GetNumGuildMembers)
+    if ok and not secret(count) and type(count) == "number" then
+        log("Guild roster entries: " .. count)
+        if count > 0 then
+            returnTypes("GetGuildRosterInfo", GetGuildRosterInfo, 1)
+        end
+    end
+
+    if channel and channel >= 1 and channel <= 100 and channel == math.floor(channel) then
+        local chat = C_ChatInfo or {}
+        returnTypes("GetChannelRosterInfo", chat.GetChannelRosterInfo, channel, 1)
+    end
+    say("Cached social data captured.")
+end
+
 --- Dispatch user commands; diagnostics never run implicitly on login.
 SLASH_LINGUAFLAGSDEBUG1 = "/lfd"
 SlashCmdList.LINGUAFLAGSDEBUG = function(message)
@@ -600,6 +659,8 @@ SlashCmdList.LINGUAFLAGSDEBUG = function(message)
     elseif command == "lfg" then
         capture(args ~= "" and args or "manual")
         say("Current results captured.")
+    elseif command == "social" then
+        social(tonumber(args))
     elseif command == "guild" then
         guild()
         say("Guild results captured.")
@@ -632,7 +693,7 @@ SlashCmdList.LINGUAFLAGSDEBUG = function(message)
         show()
     else
         say(
-            "/lfd own | target | lfg [locale] | guild | categories | "
+            "/lfd own | target | lfg [locale] | guild | social [channelIndex] | categories | "
                 .. "search <locale> <categoryID> [activityID] | activities <categoryID> | "
                 .. "watch <name> | report | clear | cancel"
         )
@@ -671,7 +732,7 @@ frame:SetScript("OnEvent", function(_, event, arg)
             end)
         end
 
-        say("0.1.3 loaded. /lfd help")
+        say("0.1.4 loaded. /lfd help")
     elseif event == "LFG_LIST_SEARCH_RESULTS_RECEIVED" and pending and not pending.received then
         local request = pending
         request.received = true

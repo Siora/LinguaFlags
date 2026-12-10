@@ -109,6 +109,32 @@ C_ClubFinder = {
     end,
 }
 
+C_FriendList = {
+    GetNumWhoResults = function()
+        return 2
+    end,
+    GetWhoInfo = function()
+        return { fullName = "Private Who Name", preferredLocaleID = 9 }
+    end,
+    GetNumFriends = function()
+        return 1
+    end,
+    GetFriendInfoByIndex = function()
+        return { name = "Private Friend Name", notes = "Private Friend Note" }
+    end,
+}
+function GetNumGuildMembers()
+    return 1
+end
+function GetGuildRosterInfo()
+    return "Private Roster Name", "Member", 1, 60, "Mage", "Zone", "Private Note"
+end
+C_ChatInfo = {
+    GetChannelRosterInfo = function()
+        return "Private Channel Name", false, false, "Private Channel GUID"
+    end,
+}
+
 -- Exercise explicit commands and simulated asynchronous LFG responses.
 assert(loadfile("LinguaFlagsDebug/Debug.lua"))("LinguaFlagsDebug")
 events.OnEvent(nil, "ADDON_LOADED", "LinguaFlagsDebug")
@@ -134,6 +160,7 @@ namesReady = true
 timers[5]()
 assert(searches == 3)
 command("guild")
+command("social 1")
 
 local output = table.concat(LinguaFlagsDebugDB.lines, "\n")
 for _, expected in ipairs({
@@ -149,6 +176,12 @@ for _, expected in ipairs({
     "named=0; partyGUID=2",
     "named=2; partyGUID=2",
     "recruitmentLocale=3",
+    "Who entries: 2",
+    "preferredLocaleID=9",
+    "Friend entries: 1",
+    "Guild roster entries: 1",
+    "GetGuildRosterInfo: return types string,string,number,number,string,string,string",
+    "GetChannelRosterInfo: return types string,boolean,boolean,string",
 }) do
     assert(output:find(expected, 1, true), "Missing: " .. expected)
 end
@@ -161,6 +194,13 @@ for _, privateValue in ipairs({
     "Party-123-",
     "Private message",
     "Private Guild",
+    "Private Who Name",
+    "Private Friend Name",
+    "Private Friend Note",
+    "Private Roster Name",
+    "Private Note",
+    "Private Channel Name",
+    "Private Channel GUID",
 }) do
     assert(not output:find(privateValue, 1, true), "Unexpected raw data: " .. privateValue)
 end
