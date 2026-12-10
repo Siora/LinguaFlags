@@ -138,7 +138,10 @@ local function hint(guid)
     if not record then
         return nil
     end
-    local channel, written = record.channel, nil
+    local channel, written
+    if settings and settings.channel then
+        channel = record.channel
+    end
     if settings and settings.text then
         written = record.written
     end
@@ -156,6 +159,9 @@ local function flag(language)
 end
 
 local function observeChannel(...)
+    if not settings or not settings.channel then
+        return
+    end
     observe(select(12, ...), channelLanguage(select(4, ...), select(7, ...)), "channel")
 end
 
@@ -213,7 +219,8 @@ end
 
 local function status()
     print("LinguaFlags: chat=" .. tostring(settings.chat) .. ", tooltip=" .. tostring(settings.tooltip)
-        .. ", text=" .. tostring(settings.text) .. ", observed=" .. #order)
+        .. ", text=" .. tostring(settings.text) .. ", channel=" .. tostring(settings.channel)
+        .. ", observed=" .. #order)
 end
 
 SLASH_LINGUAFLAGS1 = "/lf"
@@ -222,7 +229,8 @@ SlashCmdList.LINGUAFLAGS = function(message)
         return
     end
     local option, value = message:lower():match("^(%S*)%s*(%S*)$")
-    if (option == "chat" or option == "tooltip" or option == "text") and (value == "on" or value == "off") then
+    local validOption = option == "chat" or option == "tooltip" or option == "text" or option == "channel"
+    if validOption and (value == "on" or value == "off") then
         settings[option] = value == "on"
     elseif option == "target" then
         local language, source = hint(type(UnitGUID) == "function" and UnitGUID("target"))
@@ -230,7 +238,7 @@ SlashCmdList.LINGUAFLAGS = function(message)
     elseif option == "clear" then
         records, order = {}, {}
     else
-        print("LinguaFlags: /lf chat on|off, /lf tooltip on|off, /lf text on|off, /lf target, /lf clear")
+        print("LinguaFlags: /lf chat|tooltip|text|channel on|off, /lf target, /lf clear")
     end
     status()
 end
@@ -246,6 +254,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
         settings.chat = settings.chat ~= false
         settings.tooltip = settings.tooltip ~= false
         settings.text = settings.text ~= false
+        settings.channel = settings.channel == true
         if ChatFrameUtil and type(ChatFrameUtil.AddMessageEventFilter) == "function" then
             for _, chatEvent in ipairs({
                 "CHAT_MSG_CHANNEL", "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_GUILD",

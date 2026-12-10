@@ -39,6 +39,13 @@ local function chat(event, guid, channel, zone, message)
         "", "", zone, 4, "Trade", 1, 10, guid, 99, false)
 end
 local guid = "Player-1-123"
+assert(LinguaFlagsDB.channel == false)
+local _, defaultChannel = chat("CHAT_MSG_CHANNEL", guid, "4. Handel - Englisch 31", 2)
+assert(defaultChannel == nil)
+local _, germanTrade = chat("CHAT_MSG_CHANNEL", "Player-1-321", "Trade - English 31", 2,
+    "Suche Schneider mit 300 Skill")
+assert(germanTrade:find("de.tga", 1, true))
+SlashCmdList.LINGUAFLAGS("channel on")
 local discard, result = chat("CHAT_MSG_CHANNEL", guid, "4. Handel - Englisch 31", 2)
 assert(discard == false and result:find("en.tga", 1, true))
 tooltipCallback(GameTooltip, { guid = guid })
@@ -64,7 +71,7 @@ cmd("chat on")
 local _, cleared = chat("CHAT_MSG_GUILD", "Player-1-789", "", 0)
 assert(cleared == nil)
 for key in pairs(LinguaFlagsDB) do
-    assert(key == "chat" or key == "tooltip" or key == "text")
+    assert(key == "chat" or key == "tooltip" or key == "text" or key == "channel")
 end
 local germanGUID = "Player-1-999"
 local _, german = chat("CHAT_MSG_CHANNEL", germanGUID, "General - Orgrimmar", 1, "Suche Schneider mit 300 Skill")
@@ -87,6 +94,9 @@ local _, short = chat("CHAT_MSG_CHANNEL", "Player-1-101", "General", 1, "LF")
 assert(short == nil)
 local _, link = chat("CHAT_MSG_CHANNEL", "Player-1-102", "General", 1, "|Hitem:1|h[Suche Schneider]|h")
 assert(link == nil)
+cmd("channel off")
+local _, channelDisabled = chat("CHAT_MSG_CHANNEL", "Player-1-105", "Trade - English 31", 2)
+assert(channelDisabled == nil)
 cmd("text off")
 local _, noText = chat("CHAT_MSG_CHANNEL", "Player-1-103", "General", 1, "Suche Schneider mit 300 Skill")
 assert(noText == nil)

@@ -114,3 +114,9 @@ Use /lf text off to disable this source and /lf text on to enable it.
 The tooltip checks its own displayed unit when its GUID is missing, without
 attempting to access restricted GUIDs. Select a player and use /lf target
 to see whether the session cache actually contains a hint for that target.
+
+Native Trade channel evidence is **disabled by default**: the live test
+showed the English channel label even when using a German text client.
+A channel label alone does not identify its participants' languages.
+Use /lf channel on only if you intentionally want channel-context hints;
+/lf channel off ignores channel evidence. Text detection remains enabled.
