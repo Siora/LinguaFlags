@@ -82,3 +82,20 @@ Live tests on build 71346 found that GetPreferredPlaySettings returned the
 same own-account values with no arguments, a target unit token, target GUID
 or character name. No foreign locale parameter has been validated.
 The diagnostic addon does not assign language flags from these results.
+
+## Functional alpha 0.2.0
+
+Copy the separate `LinguaFlags` folder into AddOns and restart the client.
+The diagnostic folder remains optional. Flags identify the observed native
+Trade channel language, not the player's nationality, client locale or
+preferred account language. The live client returned Trade - English 31
+and an accessible sender GUID in CHAT_MSG_CHANNEL. Empty channel rosters
+do not provide evidence.
+
+The alpha learns only from native Trade events with a recognized language
+suffix. The session cache is bounded to 1,000 GUIDs; contradictory evidence
+suppresses the flag. No chat text, names, or identifiers are saved to disk,
+and no chat or network requests are sent. Chat and tooltip display are
+independently controlled with /lf chat on|off and /lf tooltip on|off.
+/lf clear clears the session cache. Unknown players have no flag.
+Group finder and guild display are not yet implemented.

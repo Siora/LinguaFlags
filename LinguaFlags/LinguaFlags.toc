@@ -1,0 +1,7 @@
+## Interface: 16001
+## Title: LinguaFlags
+## Notes: Language hints from observed native trade chat channels.
+## Notes-deDE: Sprachhinweise anhand beobachteter Handelschat-Kanäle.
+## Version: 0.2.0-alpha
+## SavedVariables: LinguaFlagsDB
+Core.lua
