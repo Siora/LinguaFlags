@@ -66,6 +66,33 @@ for language, words in pairs(wordLists) do
     end
 end
 
+-- Native player-authored message events, all with sender GUID in payload #12.
+-- External and outgoing whispers are classified for display only: their GUID
+-- may identify a recipient or non-WoW account, not the message author.
+local playerEvents = {
+    CHAT_MSG_CHANNEL = true,
+    CHAT_MSG_COMMUNITIES_CHANNEL = true,
+    CHAT_MSG_SAY = true,
+    CHAT_MSG_YELL = true,
+    CHAT_MSG_EMOTE = true,
+    CHAT_MSG_GUILD = true,
+    CHAT_MSG_OFFICER = true,
+    CHAT_MSG_PARTY = true,
+    CHAT_MSG_PARTY_LEADER = true,
+    CHAT_MSG_RAID = true,
+    CHAT_MSG_RAID_LEADER = true,
+    CHAT_MSG_RAID_WARNING = true,
+    CHAT_MSG_INSTANCE_CHAT = true,
+    CHAT_MSG_INSTANCE_CHAT_LEADER = true,
+    CHAT_MSG_WHISPER = true,
+}
+local displayOnlyEvents = {
+    CHAT_MSG_WHISPER_INFORM = true,
+    CHAT_MSG_BN_WHISPER = true,
+    CHAT_MSG_BN_WHISPER_INFORM = true,
+    CHAT_MSG_GUILD_DISCORD = true,
+}
+
 local function accessible(value)
     return not (type(issecretvalue) == "function" and issecretvalue(value))
 end
@@ -165,19 +192,35 @@ local function observeChannel(...)
     observe(select(12, ...), channelLanguage(select(4, ...), select(7, ...)), "channel")
 end
 
---- Preserve all event parameters; prefix the displayed message only.
-local function filter(_, event, message, ...)
+--- Learn only from an accessible sender GUID, even for hidden chat tabs.
+-- The current message may still be classified without a character identity
+-- for external or outgoing messages; those never enter the player cache.
+local function observeMessage(event, message, ...)
+    if not settings or not accessible(message) or type(message) ~= "string" then
+        return nil
+    end
     if event == "CHAT_MSG_CHANNEL" then
         observeChannel(message, ...)
     end
-    if not settings or not accessible(message) or type(message) ~= "string" then
-        return false
-    end
     local guid = select(11, ...)
-    local written = settings.text and playerGUID(guid) and messageLanguage(message) or nil
+    if not accessible(guid) then
+        return nil
+    end
+    if displayOnlyEvents[event] then
+        return settings.text and messageLanguage(message) or nil
+    end
+    if not playerEvents[event] or not playerGUID(guid) then
+        return nil
+    end
+    local written = settings.text and messageLanguage(message) or nil
     observe(guid, written, "written")
-    local language = written or hint(guid)
-    if settings.chat and language then
+    return written or hint(guid)
+end
+
+--- Preserve all event parameters; prefix the displayed message only.
+local function filter(_, event, message, ...)
+    local language = observeMessage(event, message, ...)
+    if settings and settings.chat and language then
         return false, flag(language) .. " " .. message, ...
     end
     return false
@@ -244,24 +287,25 @@ SlashCmdList.LINGUAFLAGS = function(message)
 end
 
 frame:RegisterEvent("ADDON_LOADED")
-frame:RegisterEvent("CHAT_MSG_CHANNEL")
 frame:SetScript("OnEvent", function(_, event, ...)
-    if event == "CHAT_MSG_CHANNEL" then
-        observeChannel(...)
-    elseif select(1, ...) == ADDON then
+    if playerEvents[event] then
+        observeMessage(event, ...)
+    elseif event == "ADDON_LOADED" and select(1, ...) == ADDON then
         LinguaFlagsDB = type(LinguaFlagsDB) == "table" and LinguaFlagsDB or {}
         settings = LinguaFlagsDB
         settings.chat = settings.chat ~= false
         settings.tooltip = settings.tooltip ~= false
         settings.text = settings.text ~= false
         settings.channel = settings.channel == true
+        for eventName in pairs(playerEvents) do
+            frame:RegisterEvent(eventName)
+        end
         if ChatFrameUtil and type(ChatFrameUtil.AddMessageEventFilter) == "function" then
-            for _, chatEvent in ipairs({
-                "CHAT_MSG_CHANNEL", "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_GUILD",
-                "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER",
-                "CHAT_MSG_INSTANCE_CHAT", "CHAT_MSG_INSTANCE_CHAT_LEADER", "CHAT_MSG_WHISPER",
-            }) do
-                ChatFrameUtil.AddMessageEventFilter(chatEvent, filter)
+            for eventName in pairs(playerEvents) do
+                ChatFrameUtil.AddMessageEventFilter(eventName, filter)
+            end
+            for eventName in pairs(displayOnlyEvents) do
+                ChatFrameUtil.AddMessageEventFilter(eventName, filter)
             end
         end
         if TooltipDataProcessor and Enum and Enum.TooltipDataType and Enum.TooltipDataType.Unit then

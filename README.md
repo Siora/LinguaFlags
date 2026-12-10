@@ -120,3 +120,13 @@ showed the English channel label even when using a German text client.
 A channel label alone does not identify its participants' languages.
 Use /lf channel on only if you intentionally want channel-context hints;
 /lf channel off ignores channel evidence. Text detection remains enabled.
+
+
+All native player-written chats share the same detection: public/custom
+channels, say, yell, custom emotes, guild, officer, communities, party,
+raid, raid warning, instance group and incoming whisper. Hidden chat tabs
+can still supply accessible observations via native chat events.
+Outgoing whispers, Battle.net whispers and guild Discord messages may
+display text hints but never assign language to the recipient or external
+account. System, NPC, predefined emote and generated messages are excluded.
+Restricted messages remain unchanged.
